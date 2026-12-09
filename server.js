@@ -3,9 +3,13 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
+const { rateLimit } = require('express-rate-limit');
 const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
+// Render forwards client IPs through its proxy. Keep this hop count aligned
+// with the actual Render proxy chain; do not set trust proxy to `true`.
+app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT) || 3000;
 
 // Supabase connection
@@ -44,7 +48,24 @@ app.use(cors({
   }
 }));
 
-app.use(express.json());
+const scoreSubmissionLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many score submissions. Please try again in one minute.'
+  }
+});
+
+// Apply this before JSON parsing so even malformed POST requests count.
+app.use('/scores', (req, res, next) => {
+  if (req.method !== 'POST') return next();
+  return scoreSubmissionLimiter(req, res, next);
+});
+
+app.use(express.json({ limit: '10kb' }));
 
 // Home API
 app.get('/', (req, res) => {
@@ -131,6 +152,25 @@ app.get('/leaderboard', async (req, res) => {
       message: 'Could not load leaderboard'
     });
   }
+});
+
+// Keep parser errors in the API's JSON response format.
+app.use((error, req, res, next) => {
+  if (error.type === 'entity.too.large') {
+    return res.status(413).json({
+      success: false,
+      message: 'Request body is too large'
+    });
+  }
+
+  if (error.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid JSON request body'
+    });
+  }
+
+  return next(error);
 });
 
 // Start Server
