@@ -45,8 +45,12 @@ const allowedOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
 
 app.use(cors({
   origin(origin, callback) {
-    // Allow non-browser clients and configured frontend origins.
-    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {
+    // Allow non-browser clients, configured frontend origins, and local Vite
+    // development servers (which may use 5174 or another free port).
+    const isLocalDevelopmentOrigin = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(
+      (origin || '').replace(/\/$/, '')
+    );
+    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, '')) || isLocalDevelopmentOrigin) {
       return callback(null, true);
     }
     return callback(new Error('Origin not allowed by CORS'));
