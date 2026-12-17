@@ -455,16 +455,20 @@ app.post('/scores', async (req, res) => {
       });
     }
 
-    const { data, error } = await supabase
-      .from('scores')
-      .insert({
+     const { data, error } = await supabase
+    .from('scores')
+    .upsert({
+        player_id: player.id,
         player_name: player.player_name,
         score,
         survival_time,
-        run_id: run.run_id
-      })
-      .select('id, player_name, score, survival_time, created_at, run_id')
-      .single();
+        run_id: run.run_id,
+        created_at: new Date().toISOString()
+    }, {
+        onConflict: 'player_id'
+    })
+    .select('id, player_id, player_name, score, survival_time, created_at, run_id')
+    .single();
 
     if (error) {
       if (error.code === '23505') {
@@ -498,12 +502,14 @@ app.post('/scores', async (req, res) => {
 // Get Leaderboard API
 app.get('/leaderboard', async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from('scores')
-      .select('id, player_name, score, survival_time, created_at, run_id')
-      .order('score', { ascending: false })
-      .order('created_at', { ascending: true })
-      .limit(10);
+    
+const { data, error } = await supabase
+    .from('scores')
+    .select('id, player_id, player_name, score, survival_time, created_at, run_id')
+    .not('player_id', 'is', null)
+    .order('score', { ascending: false })
+    .order('created_at', { ascending: true })
+    .limit(10);
 
     if (error) {
       throw error;
